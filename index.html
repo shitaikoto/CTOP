@@ -18,15 +18,21 @@ nav{position:sticky;top:0;z-index:5;background:#0b1020f2;border-bottom:1px solid
 button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px}
 button{cursor:pointer;white-space:nowrap}
 button[aria-selected=true]{background:var(--gold);border-color:var(--gold);color:#201600;font-weight:700}
-#tools{display:flex;gap:6px;margin:10px 0}
+#tools{display:flex;gap:6px;margin:10px 0 6px}
 #q{flex:1;min-width:0}
+#sorts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#sorts button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);font-weight:700}
 .row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;display:grid;grid-template-columns:30px 1fr;gap:8px}
 .rank{font-weight:800;font-size:16px;color:var(--sub);text-align:center;padding-top:4px}
 .row:nth-child(-n+3) .rank{color:var(--gold)}
 .body{min-width:0}
-.cards{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;max-width:520px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;max-width:300px}
+.slot{min-width:0}.slot small{display:block;text-align:center;font-size:10px;color:var(--sub);min-height:15px}
+.card{cursor:pointer}.card:focus-visible{outline:2px solid var(--gold)}
+.card.f3{box-shadow:inset 0 0 0 2px var(--champ)}.f3 .tag{background:var(--champ)}
 .one{display:flex;gap:10px;align-items:center}
 .one .card{width:46px;flex:none}
+.name{cursor:pointer}
 .name{font-weight:700;overflow-wrap:anywhere}
 .card{position:relative;aspect-ratio:5/6;border-radius:6px;overflow:hidden;background:#0e1427;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px}
 .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -48,7 +54,20 @@ details .cards{margin-top:6px}
 .copy{margin-left:auto;color:#201600;background:var(--gold);text-decoration:none;border-radius:8px;padding:5px 10px;font-weight:700}
 .note,footer{color:var(--sub);font-size:12px;padding:10px 2px}
 .empty{text-align:center;color:var(--sub);padding:48px 16px;border:1px dashed var(--line);border-radius:14px}
-@media(max-width:520px){.cards{grid-template-columns:repeat(4,1fr);max-width:260px}}
+dialog{margin:auto;width:min(560px,calc(100% - 16px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:16px;padding:0}
+dialog::backdrop{background:#000b}
+.dhead{position:sticky;top:0;background:var(--bg);display:flex;gap:10px;align-items:center;padding:12px;border-bottom:1px solid var(--line);z-index:1}
+.dhead img{width:52px;height:64px;object-fit:contain}.dhead h2{font-size:18px}.dhead p{color:var(--sub);font-size:12.5px}
+.dhead button{margin-left:auto}
+.dbody{padding:12px}.dbody h3{font-size:14px;margin:14px 0 6px}
+.forms{display:flex;gap:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border-bottom:1px solid var(--line);padding:6px 5px;text-align:right}
+th{color:var(--sub);font-weight:600}th:first-child,td:first-child{text-align:center;width:36px}
+tr.l11{background:#ffc8451f}tr.na td{color:#5b678c}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}dt{color:var(--sub)}
+.dbody a{color:var(--blue)}
 </style>
 </head>
 <body>
@@ -57,33 +76,46 @@ details .cards{margin-top:6px}
 <main>
 <div id="tools">
 <input id="q" type="search" placeholder="카드 이름 검색" aria-label="카드 이름 검색">
-<select id="sort" aria-label="정렬"><option value="score">보정 승률순</option><option value="use">사용률순</option><option value="win">단순 승률순</option></select>
-<select id="min" aria-label="최소 판수"><option value="1">1판 이상</option><option value="20">20판 이상</option><option value="100">100판 이상</option></select>
+<select id="min" aria-label="최소 판수"><option value="1">1판 이상</option><option value="50">50판 이상</option><option value="100">100판 이상</option><option value="300">300판 이상</option><option value="500">500판 이상</option><option value="1000">1000판 이상</option></select>
 </div>
+<div id="sorts" role="group" aria-label="정렬"></div>
 <p class="note" id="note"></p>
 <div id="list"></div>
 <footer id="foot"></footer>
 </main>
+<dialog id="detail" aria-label="카드 정보"></dialog>
 <script>
 "use strict";
 const TABS=[["decks","덱"],["named","네임드 덱"],["cards","카드"],["spells","스펠"],["evos","진화"],["heroes","히어로"],["champs","챔피언"],["pairs","팀 조합"]];
-const NOTES={named:"이름이 알려진 덱의 2대2 성적입니다. 승률은 8장이 똑같은 덱만 계산하며 진화·히어로 차이는 합칩니다.",decks:"2대2에서 실제로 쓰인 8장 덱입니다. 진화·히어로 구성이 다르면 다른 덱으로 셉니다.",cards:"사용률 = 전체 덱 중 이 카드를 넣은 비율",spells:"스펠 카드만 모은 순위입니다.",evos:"진화 칸에 장착된 카드의 순위입니다.",heroes:"히어로 칸에 장착된 카드의 순위입니다.",champs:"챔피언 카드만 모은 순위입니다.",pairs:"내 덱의 카드 + 팀원 덱의 카드 조합입니다. 사용률은 전체 팀 대비 비율입니다."};
+const NOTES={named:"이름이 알려진 덱의 2대2 성적입니다. 승률은 8장이 똑같은 덱만 계산하며 진화·히어로 차이는 합칩니다.",decks:"2대2에서 실제로 쓰인 8장 덱입니다. 앞의 세 칸은 진화·히어로·와일드 칸이며, 구성이 다르면 다른 덱으로 셉니다. 조건별 상위 100개를 보여줍니다.",cards:"픽률 = 전체 덱 중 이 카드를 넣은 비율.",spells:"스펠 카드만 모은 순위입니다.",evos:"진화로 사용된 카드의 순위입니다. 와일드 칸에서 진화·히어로를 구분할 수 없는 경기는 빠집니다.",heroes:"히어로로 사용된 카드의 순위입니다. 와일드 칸에서 진화·히어로를 구분할 수 없는 경기는 빠집니다.",champs:"챔피언 카드만 모은 순위입니다.",pairs:"내 덱의 카드 + 팀원 덱의 카드 조합입니다. 픽률은 전체 팀 대비 비율입니다."};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const opened=new Set();
 let data=null,tab=TABS.some(t=>t[0]===location.hash.slice(1))?location.hash.slice(1):"decks",failed=false;
 
 const info=id=>data.cards[id]||{ko:String(id)};
+const FORM=["","진화","히어로","와일드"];
 function cardHTML([id,form]){
-  const c=info(id),src=(form===1&&c.evoIcon)||(form===2&&c.heroIcon)||c.icon,label=form===1?"진화":form===2?"히어로":"";
+  const c=info(id),src=(form===1&&c.evoIcon)||(form===2&&c.heroIcon)||c.icon,label=FORM[form]||"";
   const img=/^https?:\/\//.test(src||"")?`<img src="${esc(src)}" alt="" loading="lazy" onload="this.parentNode.classList.add('ok')" onerror="this.remove()">`:"";
-  return `<div class="card f${+form}" role="img" aria-label="${esc(c.ko+(label?" ("+label+")":""))}" title="${esc(c.ko+(label?" ("+label+")":""))}"><span class="nm">${esc(c.ko)}</span>${img}${label?`<span class="tag">${label}</span>`:""}</div>`;
+  const full=esc(c.ko+(label?" ("+label+")":""));
+  return `<div class="card f${+form}" role="button" tabindex="0" data-id="${+id}" data-form="${+form}" aria-label="${full} 정보 보기" title="${full}"><span class="nm">${esc(c.ko)}</span>${img}${label?`<span class="tag">${label}</span>`:""}</div>`;
+}
+/* 게임의 덱 칸 순서: [0]진화 [1]히어로·챔피언 [2]와일드 [3..7]일반 */
+function arrange(list){
+  const champ=x=>info(x[0]).rarity==="champion";
+  const rest=list.slice(),take=f=>{const i=rest.findIndex(f);return i<0?null:rest.splice(i,1)[0]};
+  const evo=take(x=>x[1]===1);
+  const hero=take(x=>x[1]===2)||take(x=>x[1]===0&&champ(x));
+  const wild=take(x=>x[1]===3)||take(x=>x[1]===1||x[1]===2)||take(champ);
+  return [evo,hero,wild].map(x=>x||rest.shift()).concat(rest);
+}
+function deckHTML(list){
+  const names=["진화 칸","히어로 칸","와일드 칸"];
+  return `<div class="cards">${arrange(list).map((x,i)=>`<div class="slot">${i<4?`<small>${names[i]||""}</small>`:""}${cardHTML(x)}</div>`).join("")}</div>`;
 }
 function copyHTML(list){
-  /* 덱 복사: 진화 -> 히어로 -> 나머지 순서로 넣어야 해당 칸에 들어간다 */
-  const evo=list.filter(x=>x[1]===1),hero=list.filter(x=>x[1]===2||info(x[0]).rarity==="champion");
-  const slots=[evo[0],hero[0],evo[1]||hero[1]],rest=list.filter(x=>!slots.includes(x));
-  const order=slots.map(x=>x||rest.shift()).concat(rest).map(x=>+x[0]).join(";");
+  const order=arrange(list).map(x=>+x[0]).join(";");
   return `<a class="copy" href="https://link.clashroyale.com/deck/en?deck=${order}" target="_blank" rel="noopener">덱 복사</a>`;
 }
 function elixirHTML(list){
@@ -91,18 +123,28 @@ function elixirHTML(list){
   return costs.length?`<span>평균 엘릭서 <strong>${(costs.reduce((a,b)=>a+b,0)/costs.length).toFixed(1)}</strong></span>`:"";
 }
 function namedHTML(r,i){
-  const stats=r.n?`<span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>보정 <strong>${r.score.toFixed(1)}</strong></span><span>사용률 <strong>${r.use.toFixed(2)}%</strong></span><span>${r.n.toLocaleString()}판</span>`:`<span>최근 ${data.windowDays}일에 똑같은 8장 기록이 없습니다</span>`;
-  const near=r.near?`<details data-name="${esc(r.name)}"${opened.has(r.name)?" open":""}><summary>6~7장 겹치는 덱 ${r.near.n.toLocaleString()}판, 승률 ${r.near.win.toFixed(1)}%</summary><p>가장 많이 쓰인 변형 (${r.near.top.toLocaleString()}판)</p><div class="cards">${r.near.c.map(cardHTML).join("")}</div><div class="stats">${elixirHTML(r.near.c)}${copyHTML(r.near.c)}</div></details>`:"";
-  return `<article class="row"><div class="rank">${r.n?i+1:"-"}</div><div class="body"><div class="title"><h2>${esc(r.name)}</h2><span class="style">${esc(r.style)}</span></div><div class="cards">${r.c.map(cardHTML).join("")}</div><p class="tip">${esc(r.tip)}</p><div class="stats">${stats}${elixirHTML(r.c)}${copyHTML(r.c)}</div>${r.n?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,r.score))}%"></i></div>`:""}${near}</div></article>`;
+  const stats=r.n?`<span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>픽률 <strong>${r.use.toFixed(2)}%</strong></span><span>${r.n.toLocaleString()}판</span>`:`<span>최근 ${data.windowDays}일에 똑같은 8장 기록이 없습니다</span>`;
+  const near=r.near?`<details data-name="${esc(r.name)}"${opened.has(r.name)?" open":""}><summary>6~7장 겹치는 덱 ${r.near.n.toLocaleString()}판, 승률 ${r.near.win.toFixed(1)}%</summary><p>가장 많이 쓰인 변형 (${r.near.top.toLocaleString()}판)</p>${deckHTML(r.near.c)}<div class="stats">${elixirHTML(r.near.c)}${copyHTML(r.near.c)}</div></details>`:"";
+  return `<article class="row"><div class="rank">${r.n?i+1:"-"}</div><div class="body"><div class="title"><h2>${esc(r.name)}</h2><span class="style">${esc(r.style)}</span></div>${deckHTML(r.c)}<p class="tip">${esc(r.tip)}</p><div class="stats">${stats}${elixirHTML(r.c)}${copyHTML(r.c)}</div>${r.n?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,r.win))}%"></i></div>`:""}${near}</div></article>`;
 }
 function rowHTML(r,i){
   const name=r.c.map(x=>info(x[0]).ko).join(tab==="pairs"?" + ":", ");
   let head,extra="";
   if(tab==="decks"){
-    head=`<div class="cards">${r.c.map(cardHTML).join("")}</div>`;
+    head=deckHTML(r.c);
     extra=elixirHTML(r.c)+copyHTML(r.c);
   }else head=`<div class="one">${r.c.map(cardHTML).join("")}<span class="name">${esc(name)}</span></div>`;
-  return `<article class="row"><div class="rank">${i+1}</div><div class="body">${head}<div class="stats"><span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>보정 <strong>${r.score.toFixed(1)}</strong></span><span>사용률 <strong>${r.use.toFixed(1)}%</strong></span><span>${r.n.toLocaleString()}판</span>${extra}</div><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.score))}%"></i></div></div></article>`;
+  return `<article class="row"><div class="rank">${i+1}</div><div class="body">${head}<div class="stats"><span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>픽률 <strong>${r.use.toFixed(2)}%</strong></span><span>${r.n.toLocaleString()}판</span>${extra}</div><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.win))}%"></i></div></div></article>`;
+}
+const SORTS=[["win","승률"],["use","픽률"],["n","판 수"]];
+let sortKey="n",sortDir=-1;
+/* collect.py 의 ORDERS 와 같은 기준: 1차 선택 항목, 동률이면 승률순은 판 수 많은 것, 판 수순은 승률 높은 것 */
+function order(a,b){
+  const k=sortKey==="win"?"win":"n",t=k==="win"?"n":"win";
+  return (a[k]-b[k])*sortDir||b[t]-a[t];
+}
+function renderSorts(){
+  $("sorts").innerHTML=SORTS.map(([k,v])=>{const on=k===sortKey;return `<button data-s="${k}" aria-pressed="${on}">${v} ${on?(sortDir>0?"▲ 낮은순":"▼ 높은순"):"↕"}</button>`}).join("");
 }
 function renderStatus(){
   const el=$("status");
@@ -114,18 +156,20 @@ function renderStatus(){
 }
 function render(){
   renderStatus();
+  renderSorts();
   $("tabs").innerHTML=TABS.map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===tab}">${v}</button>`).join("");
-  $("note").textContent=NOTES[tab]+" 보정 승률은 판수가 적은 항목의 승률을 50% 쪽으로 당긴 값입니다.";
+  $("note").textContent=NOTES[tab];
   if(!data){$("list").innerHTML=`<div class="empty">${failed?"첫 수집이 끝나면 순위가 표시됩니다.":"불러오는 중…"}</div>`;return}
-  const q=$("q").value.trim().toLowerCase().replace(/\s/g,""),sort=$("sort").value,min=+$("min").value;
+  const q=$("q").value.trim().toLowerCase().replace(/\s/g,""),min=+$("min").value;
   const named=tab==="named";
   $("q").placeholder=named?"덱·카드 이름 검색":"카드 이름 검색";
   const match=r=>!q||(r.name||"").toLowerCase().replace(/\s/g,"").includes(q)||r.c.some(([id])=>{const c=info(id);return (c.ko+"|"+(c.name||"")).toLowerCase().replace(/\s/g,"").includes(q)});
-  const rows=(data.tabs[tab]||[]).filter(r=>(named&&min<=1||r.n>=min)&&match(r)).sort((a,b)=>(named?!!b.n-!!a.n:0)||b[sort]-a[sort]||b.n-a.n);
+  const rows=(data.tabs[tab]||[]).filter(r=>(named&&min<=1||r.n>=min)&&match(r)).sort((a,b)=>(named?!!b.n-!!a.n:0)||order(a,b));
+  if(tab==="decks"||tab==="pairs")rows.length=Math.min(rows.length,100);
   if(named&&!data.tabs.named){$("list").innerHTML=`<div class="empty">네임드 덱 자료는 다음 갱신부터 표시됩니다.</div>`;return}
   $("list").innerHTML=rows.length?rows.map(named?namedHTML:rowHTML).join(""):`<div class="empty">${data.battles?"조건에 맞는 항목이 없습니다. 검색어나 최소 판수를 바꿔 보세요.":"아직 모인 2대2 전투가 없습니다. 다음 갱신을 기다리거나 설명서의 ‘전투가 0건일 때’를 확인하세요."}</div>`;
   const modes=Object.entries(data.modes).map(([k,v])=>`${k} ${v}`).join(", ");
-  $("foot").textContent=`자료: Clash Royale 공식 API 전투 기록에서 직접 집계한 표본이며 전체 경기가 아닙니다. 상위권 플레이어와 그 주변에서 수집해 승률이 실제보다 치우칠 수 있습니다. 덱·조합 목록은 ${data.deckMin}판 이상, 상위 100개입니다. 집계 모드: ${modes||"없음"}. 비공식 팬 사이트이며 Supercell의 승인이나 후원을 받지 않았습니다.`;
+  $("foot").textContent=`자료: Clash Royale 공식 API 전투 기록에서 직접 집계한 표본이며 전체 경기가 아닙니다. 상위권 플레이어와 그 주변에서 수집해 승률이 실제보다 치우칠 수 있습니다. 승률은 무승부를 뺀 값입니다. 집계 모드: ${modes||"없음"}. 비공식 팬 사이트이며 Supercell의 승인이나 후원을 받지 않았습니다.`;
 }
 async function load(){
   try{
@@ -141,7 +185,83 @@ async function load(){
 }
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.k;history.replaceState(null,"","#"+tab);render()});
 $("list").addEventListener("toggle",e=>{const d=e.target;if(d.dataset.name)d.open?opened.add(d.dataset.name):opened.delete(d.dataset.name)},true);
-["q","sort","min"].forEach(id=>$(id).addEventListener("input",render));
+["q","min"].forEach(id=>$(id).addEventListener("input",render));
+$("sorts").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.s===sortKey)sortDir=-sortDir;else{sortKey=b.dataset.s;sortDir=1}
+  render();
+  $("sorts").querySelector(`[data-s="${sortKey}"]`).focus({preventScroll:true});
+});
+
+/* ── 카드 상세 ── */
+const RARITY={common:["일반",1],rare:["희귀",3],epic:["영웅",6],legendary:["전설",9],champion:["챔피언",11]};
+const HEAD={cost:"엘릭서","elixir cost":"엘릭서","hit speed":"공격 주기",speed:"이동 속도","deploy time":"배치 시간",range:"사거리",target:"공격 대상",count:"수량",transport:"이동 방식",type:"유형",rarity:"등급","projectile speed":"투사체 속도",radius:"범위 반경",duration:"지속 시간","spawn speed":"소환 주기",lifetime:"유지 시간"};
+const WORD={shield:"방패",crown:"타워",tower:"",spawn:"소환",death:"사망",charge:"돌진",dash:"돌진",dashing:"",jump:"점프",area:"범위"};
+function statName(h){
+  const words=h.toLowerCase().replace(/damage per second|\bdps\b/g," persec ").split(/\s+/).filter(Boolean);
+  let base="",pre=[];
+  for(const w of words){
+    if(w==="persec")base="초당 피해";
+    else if(/^hitpoints?$/.test(w))base="체력";
+    else if(w==="damage"){if(base!=="초당 피해")base="피해"}
+    else if(/^heal(ing)?$/.test(w))base="치유";
+    else if(w in WORD){if(WORD[w]&&!pre.includes(WORD[w]))pre.push(WORD[w])}
+    else return h;
+  }
+  return base?pre.concat(base).join(" "):h;
+}
+let current=null;
+function detailHTML(){
+  const {id,form}=current,c=info(id),forms=c.stats||{};
+  const keys=["base","evo","hero"].filter(k=>k==="base"||(k==="evo"?c.evoIcon:c.heroIcon));
+  if(!keys.includes(form))current.form="base";
+  const f=current.form,s=forms[f],rar=RARITY[c.rarity];
+  const icon=(f==="evo"&&c.evoIcon)||(f==="hero"&&c.heroIcon)||c.icon;
+  const r=(data.tabs.cards||[]).find(x=>x.c[0][0]===id);
+  let out=`<div class="dhead">${/^https?:\/\//.test(icon||"")?`<img src="${esc(icon)}" alt="" onerror="this.remove()">`:""}<div><h2>${esc(c.ko)}</h2><p>${esc(c.name||"")}${rar?" · "+rar[0]:""}${Number.isFinite(c.elixir)?" · 엘릭서 "+c.elixir:""}</p></div><button data-close aria-label="닫기">닫기</button></div><div class="dbody">`;
+  if(r)out+=`<div class="stats"><span>2v2 승률 <strong>${r.win.toFixed(1)}%</strong></span><span>픽률 <strong>${r.use.toFixed(2)}%</strong></span><span><strong>${r.n.toLocaleString()}</strong>판</span></div>`;
+  if(keys.length>1)out+=`<div class="forms" style="margin-top:10px">${keys.map(k=>`<button data-f="${k}" aria-selected="${k===f}">${{base:"기본",evo:"진화",hero:"히어로"}[k]}</button>`).join("")}</div>`;
+  if(s&&s.t.length){
+    s.t.forEach((t,i)=>{
+      const rows=new Map(t.r.map(x=>[x[0],x.slice(1)]));
+      let body="";
+      for(let lv=1;lv<=16;lv++){
+        const v=rows.get(lv);
+        body+=v?`<tr class="${lv===11?"l11":""}"><td>${lv}</td>${v.map(x=>`<td>${esc(x)}</td>`).join("")}</tr>`
+          :`<tr class="na"><td>${lv}</td><td colspan="${t.h.length}">${rar&&lv<rar[1]?rar[0]+" 카드에 없는 레벨":"자료 없음"}</td></tr>`;
+      }
+      out+=`<h3>레벨별 능력치${s.t.length>1?" "+(i+1):""}</h3><div class="scroll"><table><thead><tr><th>Lv</th>${t.h.map(x=>`<th>${esc(statName(x))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+    });
+  }else out+=`<div class="empty" style="margin-top:12px">${s?"이 카드는 레벨별 수치 표가 없습니다.":"레벨별 자료를 아직 수집하지 못했습니다. 몇 차례 갱신 후 표시됩니다."}</div>`;
+  if(s&&s.a.length)out+=`<h3>기본 속성</h3><dl>${s.a.map(([k,v])=>`<dt>${esc(HEAD[k.toLowerCase()]||k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  const page=s?s.page:(c.name||"")+({evo:"/Evolution",hero:"/Hero"}[f]||"");
+  out+=`<p class="note">${s?`수치 출처: Clash Royale Wiki (CC BY-SA), ${new Date(s.at*1000).toLocaleDateString("ko-KR")} 수집. 게임 화면과 1 정도 차이 날 수 있습니다. `:""}<a href="https://clashroyale.fandom.com/wiki/${encodeURI(page.replace(/ /g,"_"))}" target="_blank" rel="noopener">위키 원문 보기</a></p></div>`;
+  return out;
+}
+function openCard(id,form){
+  if(!data)return;
+  current={id,form:form===1?"evo":form===2?"hero":"base"};
+  const d=$("detail");
+  d.innerHTML=detailHTML();
+  if(!d.open){history.pushState({card:id},"");d.showModal()}
+  d.scrollTop=0;
+}
+/* 휴대폰 뒤로가기로도 닫히도록 방문 기록을 한 칸 사용 */
+function closeCard(){history.state&&history.state.card!==undefined?history.back():$("detail").close()}
+addEventListener("popstate",()=>{if($("detail").open)$("detail").close()});
+$("detail").addEventListener("cancel",e=>{e.preventDefault();closeCard()});
+$("detail").addEventListener("click",e=>{
+  if(e.target===$("detail")||e.target.closest("[data-close]"))return closeCard();
+  const b=e.target.closest("[data-f]");
+  if(b){current.form=b.dataset.f;$("detail").innerHTML=detailHTML()}
+});
+function pick(e){
+  const el=e.target.closest(".card")||(e.target.closest(".name")&&e.target.closest(".one").querySelector(".card"));
+  if(el)openCard(+el.dataset.id,+el.dataset.form);
+}
+$("list").addEventListener("click",pick);
+$("list").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches(".card")){e.preventDefault();pick(e)}});
+
 render();load();setInterval(load,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 </script>
