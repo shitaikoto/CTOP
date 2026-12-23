@@ -30,6 +30,14 @@ button[aria-selected=true]{background:var(--gold);border-color:var(--gold);color
 .name{font-weight:700;overflow-wrap:anywhere}
 .card{position:relative;aspect-ratio:5/6;border-radius:6px;overflow:hidden;background:#0e1427;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px}
 .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.card.ok .nm{visibility:hidden}
+.title{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:7px}
+.title h2{font-size:16px}
+.style{font-size:11px;color:var(--champ);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.tip{color:var(--sub);font-size:12.5px;margin-top:7px}
+details{margin-top:8px;font-size:12.5px;color:var(--sub)}
+summary{cursor:pointer;padding:4px 0}
+details .cards{margin-top:6px}
 .card.f1{box-shadow:inset 0 0 0 2px var(--evo)}.card.f2{box-shadow:inset 0 0 0 2px var(--hero)}
 .tag{position:absolute;left:0;right:0;bottom:0;font-size:8px;font-weight:800;color:#111;background:var(--evo)}
 .f2 .tag{background:var(--hero)}
@@ -58,30 +66,41 @@ button[aria-selected=true]{background:var(--gold);border-color:var(--gold);color
 </main>
 <script>
 "use strict";
-const TABS=[["decks","덱"],["cards","카드"],["spells","스펠"],["evos","진화"],["heroes","히어로"],["champs","챔피언"],["pairs","팀 조합"]];
-const NOTES={decks:"2대2에서 실제로 쓰인 8장 덱입니다. 진화·히어로 구성이 다르면 다른 덱으로 셉니다.",cards:"사용률 = 전체 덱 중 이 카드를 넣은 비율",spells:"스펠 카드만 모은 순위입니다.",evos:"진화 칸에 장착된 카드의 순위입니다.",heroes:"히어로 칸에 장착된 카드의 순위입니다.",champs:"챔피언 카드만 모은 순위입니다.",pairs:"내 덱의 카드 + 팀원 덱의 카드 조합입니다. 사용률은 전체 팀 대비 비율입니다."};
+const TABS=[["decks","덱"],["named","네임드 덱"],["cards","카드"],["spells","스펠"],["evos","진화"],["heroes","히어로"],["champs","챔피언"],["pairs","팀 조합"]];
+const NOTES={named:"이름이 알려진 덱의 2대2 성적입니다. 승률은 8장이 똑같은 덱만 계산하며 진화·히어로 차이는 합칩니다.",decks:"2대2에서 실제로 쓰인 8장 덱입니다. 진화·히어로 구성이 다르면 다른 덱으로 셉니다.",cards:"사용률 = 전체 덱 중 이 카드를 넣은 비율",spells:"스펠 카드만 모은 순위입니다.",evos:"진화 칸에 장착된 카드의 순위입니다.",heroes:"히어로 칸에 장착된 카드의 순위입니다.",champs:"챔피언 카드만 모은 순위입니다.",pairs:"내 덱의 카드 + 팀원 덱의 카드 조합입니다. 사용률은 전체 팀 대비 비율입니다."};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const opened=new Set();
 let data=null,tab=TABS.some(t=>t[0]===location.hash.slice(1))?location.hash.slice(1):"decks",failed=false;
 
 const info=id=>data.cards[id]||{ko:String(id)};
 function cardHTML([id,form]){
   const c=info(id),src=(form===1&&c.evoIcon)||(form===2&&c.heroIcon)||c.icon,label=form===1?"진화":form===2?"히어로":"";
-  const img=/^https?:\/\//.test(src||"")?`<img src="${esc(src)}" alt="${esc(c.ko)}" loading="lazy" onerror="this.remove()">`:"";
-  return `<div class="card f${+form}" title="${esc(c.ko+(label?" ("+label+")":""))}"><span>${esc(c.ko)}</span>${img}${label?`<span class="tag">${label}</span>`:""}</div>`;
+  const img=/^https?:\/\//.test(src||"")?`<img src="${esc(src)}" alt="" loading="lazy" onload="this.parentNode.classList.add('ok')" onerror="this.remove()">`:"";
+  return `<div class="card f${+form}" role="img" aria-label="${esc(c.ko+(label?" ("+label+")":""))}" title="${esc(c.ko+(label?" ("+label+")":""))}"><span class="nm">${esc(c.ko)}</span>${img}${label?`<span class="tag">${label}</span>`:""}</div>`;
+}
+function copyHTML(list){
+  /* 덱 복사: 진화 -> 히어로 -> 나머지 순서로 넣어야 해당 칸에 들어간다 */
+  const evo=list.filter(x=>x[1]===1),hero=list.filter(x=>x[1]===2||info(x[0]).rarity==="champion");
+  const slots=[evo[0],hero[0],evo[1]||hero[1]],rest=list.filter(x=>!slots.includes(x));
+  const order=slots.map(x=>x||rest.shift()).concat(rest).map(x=>+x[0]).join(";");
+  return `<a class="copy" href="https://link.clashroyale.com/deck/en?deck=${order}" target="_blank" rel="noopener">덱 복사</a>`;
+}
+function elixirHTML(list){
+  const costs=list.map(x=>info(x[0]).elixir).filter(Number.isFinite);
+  return costs.length?`<span>평균 엘릭서 <strong>${(costs.reduce((a,b)=>a+b,0)/costs.length).toFixed(1)}</strong></span>`:"";
+}
+function namedHTML(r,i){
+  const stats=r.n?`<span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>보정 <strong>${r.score.toFixed(1)}</strong></span><span>사용률 <strong>${r.use.toFixed(2)}%</strong></span><span>${r.n.toLocaleString()}판</span>`:`<span>최근 ${data.windowDays}일에 똑같은 8장 기록이 없습니다</span>`;
+  const near=r.near?`<details data-name="${esc(r.name)}"${opened.has(r.name)?" open":""}><summary>6~7장 겹치는 덱 ${r.near.n.toLocaleString()}판, 승률 ${r.near.win.toFixed(1)}%</summary><p>가장 많이 쓰인 변형 (${r.near.top.toLocaleString()}판)</p><div class="cards">${r.near.c.map(cardHTML).join("")}</div><div class="stats">${elixirHTML(r.near.c)}${copyHTML(r.near.c)}</div></details>`:"";
+  return `<article class="row"><div class="rank">${r.n?i+1:"-"}</div><div class="body"><div class="title"><h2>${esc(r.name)}</h2><span class="style">${esc(r.style)}</span></div><div class="cards">${r.c.map(cardHTML).join("")}</div><p class="tip">${esc(r.tip)}</p><div class="stats">${stats}${elixirHTML(r.c)}${copyHTML(r.c)}</div>${r.n?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,r.score))}%"></i></div>`:""}${near}</div></article>`;
 }
 function rowHTML(r,i){
   const name=r.c.map(x=>info(x[0]).ko).join(tab==="pairs"?" + ":", ");
   let head,extra="";
   if(tab==="decks"){
     head=`<div class="cards">${r.c.map(cardHTML).join("")}</div>`;
-    const costs=r.c.map(x=>info(x[0]).elixir).filter(Number.isFinite);
-    if(costs.length)extra=`<span>평균 엘릭서 <strong>${(costs.reduce((a,b)=>a+b,0)/costs.length).toFixed(1)}</strong></span>`;
-    /* 덱 복사: 진화 -> 히어로 -> 나머지 순서로 넣어야 해당 칸에 들어간다 */
-    const evo=r.c.filter(x=>x[1]===1),hero=r.c.filter(x=>x[1]===2||info(x[0]).rarity==="champion");
-    const slots=[evo[0],hero[0],evo[1]||hero[1]],rest=r.c.filter(x=>!slots.includes(x));
-    const order=slots.map(x=>x||rest.shift()).concat(rest).map(x=>+x[0]).join(";");
-    extra+=`<a class="copy" href="https://link.clashroyale.com/deck/en?deck=${order}" target="_blank" rel="noopener">덱 복사</a>`;
+    extra=elixirHTML(r.c)+copyHTML(r.c);
   }else head=`<div class="one">${r.c.map(cardHTML).join("")}<span class="name">${esc(name)}</span></div>`;
   return `<article class="row"><div class="rank">${i+1}</div><div class="body">${head}<div class="stats"><span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>보정 <strong>${r.score.toFixed(1)}</strong></span><span>사용률 <strong>${r.use.toFixed(1)}%</strong></span><span>${r.n.toLocaleString()}판</span>${extra}</div><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.score))}%"></i></div></div></article>`;
 }
@@ -99,9 +118,12 @@ function render(){
   $("note").textContent=NOTES[tab]+" 보정 승률은 판수가 적은 항목의 승률을 50% 쪽으로 당긴 값입니다.";
   if(!data){$("list").innerHTML=`<div class="empty">${failed?"첫 수집이 끝나면 순위가 표시됩니다.":"불러오는 중…"}</div>`;return}
   const q=$("q").value.trim().toLowerCase().replace(/\s/g,""),sort=$("sort").value,min=+$("min").value;
-  const match=r=>!q||r.c.some(([id])=>{const c=info(id);return (c.ko+"|"+(c.name||"")).toLowerCase().replace(/\s/g,"").includes(q)});
-  const rows=(data.tabs[tab]||[]).filter(r=>r.n>=min&&match(r)).sort((a,b)=>b[sort]-a[sort]||b.n-a.n);
-  $("list").innerHTML=rows.length?rows.map(rowHTML).join(""):`<div class="empty">${data.battles?"조건에 맞는 항목이 없습니다. 검색어나 최소 판수를 바꿔 보세요.":"아직 모인 2대2 전투가 없습니다. 다음 갱신을 기다리거나 설명서의 ‘전투가 0건일 때’를 확인하세요."}</div>`;
+  const named=tab==="named";
+  $("q").placeholder=named?"덱·카드 이름 검색":"카드 이름 검색";
+  const match=r=>!q||(r.name||"").toLowerCase().replace(/\s/g,"").includes(q)||r.c.some(([id])=>{const c=info(id);return (c.ko+"|"+(c.name||"")).toLowerCase().replace(/\s/g,"").includes(q)});
+  const rows=(data.tabs[tab]||[]).filter(r=>(named&&min<=1||r.n>=min)&&match(r)).sort((a,b)=>(named?!!b.n-!!a.n:0)||b[sort]-a[sort]||b.n-a.n);
+  if(named&&!data.tabs.named){$("list").innerHTML=`<div class="empty">네임드 덱 자료는 다음 갱신부터 표시됩니다.</div>`;return}
+  $("list").innerHTML=rows.length?rows.map(named?namedHTML:rowHTML).join(""):`<div class="empty">${data.battles?"조건에 맞는 항목이 없습니다. 검색어나 최소 판수를 바꿔 보세요.":"아직 모인 2대2 전투가 없습니다. 다음 갱신을 기다리거나 설명서의 ‘전투가 0건일 때’를 확인하세요."}</div>`;
   const modes=Object.entries(data.modes).map(([k,v])=>`${k} ${v}`).join(", ");
   $("foot").textContent=`자료: Clash Royale 공식 API 전투 기록에서 직접 집계한 표본이며 전체 경기가 아닙니다. 상위권 플레이어와 그 주변에서 수집해 승률이 실제보다 치우칠 수 있습니다. 덱·조합 목록은 ${data.deckMin}판 이상, 상위 100개입니다. 집계 모드: ${modes||"없음"}. 비공식 팬 사이트이며 Supercell의 승인이나 후원을 받지 않았습니다.`;
 }
@@ -118,6 +140,7 @@ async function load(){
   render();
 }
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.k;history.replaceState(null,"","#"+tab);render()});
+$("list").addEventListener("toggle",e=>{const d=e.target;if(d.dataset.name)d.open?opened.add(d.dataset.name):opened.delete(d.dataset.name)},true);
 ["q","sort","min"].forEach(id=>$(id).addEventListener("input",render));
 render();load();setInterval(load,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
