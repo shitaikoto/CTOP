@@ -1,0 +1,45 @@
+name: update-ranking
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore collected battles
+        uses: actions/cache/restore@v4
+        with:
+          path: state.json.gz
+          key: cr-state-${{ github.run_id }}
+          restore-keys: cr-state-
+      - name: Collect 2v2 battles
+        env:
+          CR_API_TOKEN: ${{ secrets.CR_API_TOKEN }}
+          CR_SEED_TAGS: ${{ vars.CR_SEED_TAGS }}
+        run: python3 collect.py
+      - name: Save collected battles
+        uses: actions/cache/save@v4
+        with:
+          path: state.json.gz
+          key: cr-state-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: mkdir site && cp index.html data.json site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
