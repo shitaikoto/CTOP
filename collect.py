@@ -39,9 +39,44 @@ royal-giant=로얄 자이언트|elite-barbarians=엘리트 바바리안|royal-re
 """.replace("\n", "|").strip("|").split("|"))
 
 
+def slug_of(en):
+    return en.lower().replace(".", "").replace(" ", "-")
+
+
 def ko_name(en):
-    slug = en.lower().replace(".", "").replace(" ", "-")
-    return KO.get(slug, en)
+    return KO.get(slug_of(en), en)
+
+
+# 네임드 덱: (이름, 유형, 운영법, 카드 8장). 메타가 바뀌면 여기만 고치면 됩니다.
+NEAR_MIN = 6              # 8장 중 이 이상 겹치면 '비슷한 덱'
+NAMED = [
+    ("호그 2.6", "순환", "싼 카드를 빠르게 돌려 호그를 자주 보내고, 대포와 머스킷으로 막습니다.",
+     "hog-rider musketeer ice-golem cannon ice-spirit skeletons fireball the-log"),
+    ("지진 호그 2.6", "순환", "지진으로 수비 건물을 흔들며 호그를 붙입니다.",
+     "hog-rider firecracker cannon mighty-miner skeletons electro-spirit the-log earthquake"),
+    ("로그 베이트", "베이트", "상대의 작은 마법을 빼낸 뒤 고블린 통을 던집니다.",
+     "goblin-barrel princess goblin-gang knight inferno-tower rocket the-log ice-spirit"),
+    ("대형 석궁 3.0", "공성", "석궁을 다리 앞에 세우고, 막힐 때는 수비와 마법으로 버팁니다.",
+     "x-bow tesla knight archers ice-spirit skeletons fireball the-log"),
+    ("라벌", "공중 빌드업", "라바 하운드를 뒤에서 키우고 해골 비행선을 따라 보냅니다.",
+     "lava-hound balloon tombstone fireball zap skeleton-dragons mega-minion guards"),
+    ("페카 브리지 스팸", "역습", "P.E.K.K.A로 막은 뒤 다리에서 빠른 유닛을 몰아칩니다.",
+     "pekka battle-ram bandit royal-ghost electro-wizard magic-archer zap poison"),
+    ("골렘 빌드업", "빌드업", "2배 엘릭서에 골렘을 뒤에 놓고 지원 유닛을 쌓습니다.",
+     "golem night-witch baby-dragon lumberjack mega-minion tornado lightning barbarian-barrel"),
+    ("자이언트 더블 프린스", "빌드업", "자이언트 뒤에 두 프린스를 붙여 한쪽을 밀어붙입니다.",
+     "giant prince dark-prince mega-minion electro-wizard miner zap fireball"),
+    ("광부 해골 돌격병", "견제", "광부와 해골 돌격병으로 타워를 조금씩 깎습니다.",
+     "miner wall-breakers poison valkyrie bats spear-goblins bomb-tower the-log"),
+    ("무덤 컨트롤", "컨트롤", "수비를 성공한 뒤 살아남은 유닛 앞에 무덤을 겁니다.",
+     "graveyard poison baby-dragon tornado knight tombstone barbarian-barrel ice-wizard"),
+    ("로자 낚시꾼", "컨트롤", "낚시꾼으로 탱커를 끌어내고 로얄 자이언트를 꾸준히 보냅니다.",
+     "royal-giant fisherman royal-ghost hunter electro-spirit skeletons fireball the-log"),
+    ("로얄 호그 훈련병", "분산 압박", "양쪽 길에 유닛을 나눠 보내 상대의 수비를 갈라놓습니다.",
+     "royal-hogs royal-recruits flying-machine zappies goblin-cage fireball arrows barbarian-barrel"),
+    ("삼총사", "빌드업", "정제소로 앞서간 뒤 삼총사를 양쪽으로 나눠 놓습니다.",
+     "three-musketeers elixir-collector battle-ram bandit royal-ghost ice-golem minion-horde zap"),
+]
 
 
 class AuthError(Exception):
@@ -266,6 +301,42 @@ def top(table, total, limit, make, min_n=1):
     return rows[:limit]
 
 
+def named_rows(decks, meta, total):
+    """전체 덱 집계에서 네임드 덱의 정확/비슷 전적을 뽑는다. 진화·히어로 차이는 합산."""
+    ids = {slug_of(m["name"]): int(i) for i, m in meta.items() if m.get("name")}
+    wanted = []
+    for name, style, tip, slugs in NAMED:
+        missing = [s for s in slugs.split() if s not in ids]
+        if missing:
+            print(f"네임드 덱 '{name}' 제외: 카드를 찾지 못함 {missing}", file=sys.stderr)
+            continue
+        base = [ids[s] for s in slugs.split()]
+        wanted.append({"info": (name, style, tip), "base": base, "set": set(base),
+                       "exact": [0, 0, 0], "near": [0, 0, 0], "best": None, "alt": None})
+    for key, stat in decks.items():
+        have = {c for c, _ in key}
+        for d in wanted:
+            same = len(d["set"] & have)
+            if same < NEAR_MIN:
+                continue
+            kind, slot = ("exact", "best") if same == 8 else ("near", "alt")
+            d[kind] = [a + b for a, b in zip(d[kind], stat)]
+            # 가장 많이 쓰인 구성을 대표로 (동률이면 승리가 많은 쪽)
+            if d[slot] is None or (stat[0], stat[1], key) > (d[slot][1][0], d[slot][1][1], d[slot][0]):
+                d[slot] = (key, stat)
+    out = []
+    for d in wanted:
+        name, style, tip = d["info"]
+        cards = [list(x) for x in d["best"][0]] if d["best"] else [[c, 0] for c in d["base"]]
+        r = row(d["exact"], total, name=name, style=style, tip=tip, c=cards)
+        if d["alt"]:
+            near = row(d["near"], total)
+            r["near"] = {"n": near["n"], "win": near["win"], "c": [list(x) for x in d["alt"][0]],
+                         "top": d["alt"][1][0]}
+        out.append(r)
+    return out
+
+
 def aggregate(state, now):
     cards, decks, forms, pairs = {}, {}, {}, {}
     total_decks = 0
@@ -299,6 +370,7 @@ def aggregate(state, now):
         "modes": dict(Counter(v[3] for v in state["battles"].values()).most_common()),
         "tabs": {
             "decks": top(decks, total_decks, 100, lambda d: {"c": [list(x) for x in d]}, deck_min),
+            "named": named_rows(decks, meta, total_decks),
             "cards": card_rows,
             "spells": [r for r in card_rows if is_spell(r["c"][0][0])],
             "evos": top({k: v for k, v in forms.items() if k[1] == 1}, total_decks, 200,
@@ -311,7 +383,8 @@ def aggregate(state, now):
                          deck_min),
         },
     }
-    used = {c for rows in out["tabs"].values() for r in rows for c, _ in r["c"]}
+    used = {c for rows in out["tabs"].values() for r in rows
+            for c, _ in r["c"] + r.get("near", {}).get("c", [])}
     out["cards"] = {str(c): dict(meta.get(str(c), {}),
                                  ko=ko_name(meta.get(str(c), {}).get("name", str(c))))
                     for c in used}
