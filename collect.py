@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """클래시 로얄 2대2 전투 수집기: 공식 API 전투 기록 -> data.json (표준 라이브러리만 사용)"""
-import gzip, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import gzip, hashlib, heapq, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from collections import Counter
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from itertools import product
 
 WINDOW_DAYS = 7
-PRIOR = 50                # 승률 보정 강도: 50% 승률의 가상 경기 50판을 섞는다
+THRESHOLDS = (1, 50, 100, 300, 500, 1000)   # 화면의 최소 판수 선택지 (index.html 과 같아야 함)
+VIEW = 100                # 덱·조합 탭이 한 화면에 보여주는 개수
+WIKI = "https://clashroyale.fandom.com/api.php"
 MAX_BATTLES = 150_000
 MAX_PLAYERS = 20_000
 SKIP_MODES = re.compile(r"draft|touchdown|chaos|capture|heist|mirror|rage|triple|double|"
@@ -118,14 +121,14 @@ def parse_time(s):
 
 
 def card_form(card, slot):
-    """덱 1~3번 칸의 진화/히어로 표시를 판정. 0=일반, 1=진화, 2=히어로"""
+    """덱 1~3번 칸의 진화/히어로 표시를 판정. 0=일반, 1=진화, 2=히어로, 3=와일드(종류 미상)"""
     bits = card.get("evolutionLevel") or 0
     if slot == 0:
         return 1 if bits & 1 else 0
     if slot == 1:
         return 2 if bits & 2 else 0
     if slot == 2:
-        return bits if bits in (1, 2) else 0   # 3이면 어느 쪽인지 알 수 없어 일반 처리
+        return bits if bits in (1, 2, 3) else 0   # 와일드 칸. 3 = 진화·히어로 중 어느 쪽인지 기록만으로 알 수 없음
     return 0
 
 
@@ -167,7 +170,7 @@ def parse_battle(b, cards):
 
 
 def load_state(path):
-    state = {"battles": {}, "players": {}, "clans": {}, "cards": {}, "_hits": {}}
+    state = {"battles": {}, "players": {}, "clans": {}, "cards": {}, "_hits": {}, "stats": {}}
     try:
         with gzip.open(path, "rt", encoding="utf-8") as f:
             saved = json.load(f)
@@ -273,15 +276,10 @@ def prune(state, now):
         state["clans"] = dict(list(state["clans"].items())[-3000:])
 
 
-def adjusted(w, l):
-    return (w + PRIOR * 0.5) / (w + l + PRIOR)
-
-
 def row(stat, total, **extra):
     n, w, l = stat
     return dict(extra, n=n, use=round(100 * n / total, 2) if total else 0,
-                win=round(100 * w / (w + l), 2) if w + l else 50.0,
-                score=round(100 * adjusted(w, l), 2))
+                win=round(100 * w / (w + l), 2) if w + l else 50.0)
 
 
 def bump(table, key, result):
@@ -295,10 +293,33 @@ def bump(table, key, result):
         s[2] += 1
 
 
-def top(table, total, limit, make, min_n=1):
-    rows = [row(s, total, **make(k)) for k, s in table.items() if s[0] >= min_n]
-    rows.sort(key=lambda r: (-r["score"], -r["n"]))
-    return rows[:limit]
+def all_rows(table, total, make):
+    rows = [row(s, total, **make(k)) for k, s in table.items()]
+    rows.sort(key=lambda r: (-r["n"], -r["win"]))
+    return rows
+
+
+# 화면의 정렬 방식. index.html 의 order() 와 같은 기준이어야 한다 (픽률은 판 수에 비례)
+ORDERS = (
+    lambda r: (r["win"], -r["n"]), lambda r: (-r["win"], -r["n"]),
+    lambda r: (r["n"], -r["win"]), lambda r: (-r["n"], -r["win"]),
+)
+
+
+def view_rows(table, total, make):
+    """덱·조합은 너무 많으므로, 화면의 모든 (최소 판수 x 정렬) 조합에서
+    상위 VIEW개에 들어가는 항목만 빠짐없이 골라 내보낸다."""
+    rows = [row(table[k], total, **make(k)) for k in sorted(table)]
+    keep = {}
+    for t in THRESHOLDS:
+        pool = [r for r in rows if r["n"] >= t]
+        for order in ORDERS:
+            for r in heapq.nsmallest(VIEW, pool, key=order):
+                keep[id(r)] = r
+    # 카드 검색이 잘 되도록 50판 이상 항목은 2000개까지 추가
+    for r in heapq.nlargest(2000, (r for r in rows if r["n"] >= 50), key=lambda r: r["n"]):
+        keep[id(r)] = r
+    return sorted(keep.values(), key=ORDERS[3])
 
 
 def named_rows(decks, meta, total):
@@ -337,6 +358,143 @@ def named_rows(decks, meta, total):
     return out
 
 
+class TableParser(HTMLParser):
+    """HTML 안의 모든 표를 [[칸, ...], ...] 형태로 모은다. 칸 = 글자 조각 목록."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables, self.stack, self.skip = [], [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "sup"):
+            self.skip += 1
+        elif tag == "table":
+            self.stack.append({"rows": [], "cell": None})
+        elif self.stack:
+            t = self.stack[-1]
+            if tag == "tr":
+                t["rows"].append([])
+                t["cell"] = None
+            elif tag in ("td", "th"):
+                if not t["rows"]:
+                    t["rows"].append([])
+                t["cell"] = []
+                t["rows"][-1].append(t["cell"])
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "sup"):
+            self.skip = max(0, self.skip - 1)
+        elif self.stack:
+            if tag == "table":
+                self.tables.append(self.stack.pop()["rows"])
+            elif tag in ("td", "th", "tr"):
+                self.stack[-1]["cell"] = None
+
+    def handle_data(self, data):
+        text = " ".join(data.split())
+        if text and not self.skip and self.stack and self.stack[-1]["cell"] is not None:
+            self.stack[-1]["cell"].append(text)
+
+
+def cell_text(chunks):
+    """반응형 표는 긴 제목과 짧은 제목이 겹쳐 들어 있으므로 중복 조각을 버린다."""
+    kept = []
+    for c in chunks:
+        key = c.lower().replace(" ", "")
+        if any(key in k.lower().replace(" ", "") for k in kept):
+            continue
+        kept = [k for k in kept if k.lower().replace(" ", "") not in key] + [c]
+    return " ".join(kept)
+
+
+def parse_stats(html):
+    """위키 문서에서 (레벨표 목록, 기본 속성) 추출"""
+    p = TableParser()
+    p.feed(html)
+    levels, attrs = [], []
+    for table in p.tables:
+        rows = [[cell_text(c) for c in r] for r in table if r]
+        head, body = None, {}
+        for r in rows:
+            if re.fullmatch(r"(level\s*)+", r[0].strip(), re.I):
+                head, body = r, {}
+                continue
+            num = r[0].replace(",", "").strip()
+            if head and num.isdigit() and 1 <= int(num) <= 16 and len(r) == len(head):
+                body[int(num)] = r[1:]
+        if head and body and len(head) > 1:
+            t = {"h": head[1:], "r": [[k] + body[k] for k in sorted(body)]}
+            if t not in levels:
+                levels.append(t)
+        if not attrs and len(rows) >= 2 and len(rows[0]) == len(rows[1]):
+            if any(h.lower() in ("cost", "elixir cost") for h in rows[0]):
+                attrs = [[h, v] for h, v in zip(rows[0], rows[1]) if h and v]
+    return levels, attrs
+
+
+def wiki_html(title):
+    """문서 HTML. 문서가 없으면 "", 접속 실패면 None."""
+    q = urllib.parse.urlencode({"action": "parse", "page": title, "prop": "text",
+                                "format": "json", "formatversion": 2, "redirects": 1})
+    req = urllib.request.Request(WIKI + "?" + q, headers={
+        "User-Agent": "cr-2v2-meta/1.1 (fan site; level stats)"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            res = json.load(r)
+        if "error" in res:
+            return ""
+        return res["parse"]["text"]
+    except Exception as e:
+        print("위키 요청 실패:", title, type(e).__name__, file=sys.stderr)
+        return None
+
+
+def update_stats(state, now, fetch=wiki_html, limit=60, seconds=75, pause=0.3):
+    """카드 레벨별 능력치를 조금씩 갱신한다. 성공 자료는 하루, 실패는 6시간 뒤 다시 시도.
+    새로 받기에 실패해도 이전에 받은 표는 지우지 않는다."""
+    store = state["stats"]
+    jobs = []
+    for cid, m in state["cards"].items():
+        name = m.get("name")
+        if not name:
+            continue
+        forms = [("base", "")]
+        if m.get("evoIcon"):
+            forms.append(("evo", "/Evolution"))
+        if m.get("heroIcon"):
+            forms.append(("hero", "/Hero"))
+        for form, suffix in forms:
+            old = store.get(cid, {}).get(form, {})
+            if now - old.get("tried", 0) >= (86400 if old.get("ok") else 21600):
+                jobs.append((old.get("tried", 0), form != "base", cid, form, name, suffix))
+    start, fails, done = time.time(), 0, 0
+    for _, _, cid, form, name, suffix in sorted(jobs)[:limit]:
+        if time.time() - start >= seconds or fails >= 5:
+            break
+        titles = [name + suffix]
+        if name.endswith("P.E.K.K.A"):
+            titles.insert(0, name + "." + suffix)
+        levels, attrs, html = [], [], None
+        for title in titles:
+            time.sleep(pause)
+            html = fetch(title)
+            if html:
+                levels, attrs = parse_stats(html)
+            if levels or html is None:
+                break
+        fails = fails + 1 if html is None else 0
+        entry = store.setdefault(cid, {}).setdefault(form, {})
+        entry["tried"] = now
+        entry["ok"] = bool(levels or attrs)
+        if not levels and entry.get("t"):
+            entry["ok"] = False          # 표를 못 읽으면 이전 표를 유지
+        if entry["ok"]:
+            entry.update(t=levels, a=attrs, page=title, at=now)
+            done += 1
+    have = sum(1 for v in store.values() if v.get("base", {}).get("t"))
+    print(f"레벨별 능력치: 이번에 {done}건 갱신, 레벨표 보유 카드 {have}/{len(state['cards'])}장")
+
+
 def aggregate(state, now):
     cards, decks, forms, pairs = {}, {}, {}, {}
     total_decks = 0
@@ -361,26 +519,23 @@ def aggregate(state, now):
     def is_champ(c):
         return meta.get(str(c), {}).get("rarity") == "champion"
 
-    card_rows = top(cards, total_decks, 1000, lambda c: {"c": [[c, 0]]})
-    # 덱/조합은 표본이 있는 만큼만: 결과가 비지 않도록 기준을 낮춰 가며 선택
-    deck_min = next((m for m in (20, 10, 5, 2) if sum(s[0] >= m for s in decks.values()) >= 30), 1)
+    card_rows = all_rows(cards, total_decks, lambda c: {"c": [[c, 0]]})
     out = {
         "updated": now, "windowDays": WINDOW_DAYS, "battles": len(state["battles"]),
-        "decks": total_decks, "deckMin": deck_min,
+        "decks": total_decks,
         "modes": dict(Counter(v[3] for v in state["battles"].values()).most_common()),
         "tabs": {
-            "decks": top(decks, total_decks, 100, lambda d: {"c": [list(x) for x in d]}, deck_min),
+            "decks": view_rows(decks, total_decks, lambda d: {"c": [list(x) for x in d]}),
             "named": named_rows(decks, meta, total_decks),
             "cards": card_rows,
             "spells": [r for r in card_rows if is_spell(r["c"][0][0])],
-            "evos": top({k: v for k, v in forms.items() if k[1] == 1}, total_decks, 200,
-                        lambda k: {"c": [list(k)]}),
-            "heroes": top({k: v for k, v in forms.items() if k[1] == 2}, total_decks, 200,
-                          lambda k: {"c": [list(k)]}),
+            "evos": all_rows({k: v for k, v in forms.items() if k[1] == 1}, total_decks,
+                             lambda k: {"c": [list(k)]}),
+            "heroes": all_rows({k: v for k, v in forms.items() if k[1] == 2}, total_decks,
+                               lambda k: {"c": [list(k)]}),
             "champs": [r for r in card_rows if is_champ(r["c"][0][0])],
             # 조합의 분모는 팀 수
-            "pairs": top(pairs, total_decks // 2, 100, lambda p: {"c": [[p[0], 0], [p[1], 0]]},
-                         deck_min),
+            "pairs": view_rows(pairs, total_decks // 2, lambda p: {"c": [[p[0], 0], [p[1], 0]]}),
         },
     }
     used = {c for rows in out["tabs"].values() for r in rows
@@ -388,6 +543,11 @@ def aggregate(state, now):
     out["cards"] = {str(c): dict(meta.get(str(c), {}),
                                  ko=ko_name(meta.get(str(c), {}).get("name", str(c))))
                     for c in used}
+    for cid, card in out["cards"].items():
+        forms_data = {f: {k: e[k] for k in ("t", "a", "page", "at")}
+                      for f, e in state.get("stats", {}).get(cid, {}).items() if "at" in e}
+        if forms_data:
+            card["stats"] = forms_data
     return out
 
 
@@ -414,6 +574,10 @@ def main():
         sys.exit("오류: API 키가 거부됐습니다. 키를 만들 때 허용 IP에 45.79.218.79 를 "
                  f"넣었는지 확인하세요. ({e})")
     prune(state, now)
+    try:  # 위키가 막혀도 순위 갱신은 계속되어야 한다
+        update_stats(state, now)
+    except Exception as e:
+        print("레벨별 능력치 갱신 실패:", type(e).__name__, e, file=sys.stderr)
     data = aggregate(state, now)
     save_json(state_path, state, compress=True)
     save_json(out_path, data)
