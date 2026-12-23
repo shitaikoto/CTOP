@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2v2 메타 — 클래시 로얄 2대2 순위</title>
+<style>
+:root{--bg:#0b1020;--card:#141b31;--line:#26304f;--tx:#eef2ff;--sub:#93a0c4;--gold:#ffc845;--blue:#4da3ff;--evo:#b86bff;--hero:#ffb020;--champ:#35e0c2}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(900px 400px at 50% -100px,#24356e,transparent),var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;min-height:100vh}
+main,header{max-width:860px;margin:0 auto;padding:0 12px}
+header{padding-top:22px}
+h1{font-size:25px;letter-spacing:-.5px}h1 b{color:var(--gold)}
+#status{color:var(--sub);margin-top:4px;font-size:13px}
+#status.stale{color:#ff8a8a}
+nav{position:sticky;top:0;z-index:5;background:#0b1020f2;border-bottom:1px solid var(--line);margin-top:12px}
+#tabs{max-width:860px;margin:0 auto;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;scrollbar-width:none}
+button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px}
+button{cursor:pointer;white-space:nowrap}
+button[aria-selected=true]{background:var(--gold);border-color:var(--gold);color:#201600;font-weight:700}
+#tools{display:flex;gap:6px;margin:10px 0}
+#q{flex:1;min-width:0}
+.row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;display:grid;grid-template-columns:30px 1fr;gap:8px}
+.rank{font-weight:800;font-size:16px;color:var(--sub);text-align:center;padding-top:4px}
+.row:nth-child(-n+3) .rank{color:var(--gold)}
+.body{min-width:0}
+.cards{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;max-width:520px}
+.one{display:flex;gap:10px;align-items:center}
+.one .card{width:46px;flex:none}
+.name{font-weight:700;overflow-wrap:anywhere}
+.card{position:relative;aspect-ratio:5/6;border-radius:6px;overflow:hidden;background:#0e1427;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.card.f1{box-shadow:inset 0 0 0 2px var(--evo)}.card.f2{box-shadow:inset 0 0 0 2px var(--hero)}
+.tag{position:absolute;left:0;right:0;bottom:0;font-size:8px;font-weight:800;color:#111;background:var(--evo)}
+.f2 .tag{background:var(--hero)}
+.stats{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:7px;color:var(--sub);font-size:12.5px;align-items:center}
+.stats strong{color:var(--tx)}
+.bar{height:4px;background:var(--line);border-radius:4px;margin-top:7px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--champ))}
+.copy{margin-left:auto;color:#201600;background:var(--gold);text-decoration:none;border-radius:8px;padding:5px 10px;font-weight:700}
+.note,footer{color:var(--sub);font-size:12px;padding:10px 2px}
+.empty{text-align:center;color:var(--sub);padding:48px 16px;border:1px dashed var(--line);border-radius:14px}
+@media(max-width:520px){.cards{grid-template-columns:repeat(4,1fr);max-width:260px}}
+</style>
+</head>
+<body>
+<header><h1>클래시 로얄 <b>2v2 메타</b></h1><p id="status" role="status">불러오는 중…</p></header>
+<nav><div id="tabs" role="tablist"></div></nav>
+<main>
+<div id="tools">
+<input id="q" type="search" placeholder="카드 이름 검색" aria-label="카드 이름 검색">
+<select id="sort" aria-label="정렬"><option value="score">보정 승률순</option><option value="use">사용률순</option><option value="win">단순 승률순</option></select>
+<select id="min" aria-label="최소 판수"><option value="1">1판 이상</option><option value="20">20판 이상</option><option value="100">100판 이상</option></select>
+</div>
+<p class="note" id="note"></p>
+<div id="list"></div>
+<footer id="foot"></footer>
+</main>
+<script>
+"use strict";
+const TABS=[["decks","덱"],["cards","카드"],["spells","스펠"],["evos","진화"],["heroes","히어로"],["champs","챔피언"],["pairs","팀 조합"]];
+const NOTES={decks:"2대2에서 실제로 쓰인 8장 덱입니다. 진화·히어로 구성이 다르면 다른 덱으로 셉니다.",cards:"사용률 = 전체 덱 중 이 카드를 넣은 비율",spells:"스펠 카드만 모은 순위입니다.",evos:"진화 칸에 장착된 카드의 순위입니다.",heroes:"히어로 칸에 장착된 카드의 순위입니다.",champs:"챔피언 카드만 모은 순위입니다.",pairs:"내 덱의 카드 + 팀원 덱의 카드 조합입니다. 사용률은 전체 팀 대비 비율입니다."};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let data=null,tab=TABS.some(t=>t[0]===location.hash.slice(1))?location.hash.slice(1):"decks",failed=false;
+
+const info=id=>data.cards[id]||{ko:String(id)};
+function cardHTML([id,form]){
+  const c=info(id),src=(form===1&&c.evoIcon)||(form===2&&c.heroIcon)||c.icon,label=form===1?"진화":form===2?"히어로":"";
+  const img=/^https?:\/\//.test(src||"")?`<img src="${esc(src)}" alt="${esc(c.ko)}" loading="lazy" onerror="this.remove()">`:"";
+  return `<div class="card f${+form}" title="${esc(c.ko+(label?" ("+label+")":""))}"><span>${esc(c.ko)}</span>${img}${label?`<span class="tag">${label}</span>`:""}</div>`;
+}
+function rowHTML(r,i){
+  const name=r.c.map(x=>info(x[0]).ko).join(tab==="pairs"?" + ":", ");
+  let head,extra="";
+  if(tab==="decks"){
+    head=`<div class="cards">${r.c.map(cardHTML).join("")}</div>`;
+    const costs=r.c.map(x=>info(x[0]).elixir).filter(Number.isFinite);
+    if(costs.length)extra=`<span>평균 엘릭서 <strong>${(costs.reduce((a,b)=>a+b,0)/costs.length).toFixed(1)}</strong></span>`;
+    /* 덱 복사: 진화 -> 히어로 -> 나머지 순서로 넣어야 해당 칸에 들어간다 */
+    const evo=r.c.filter(x=>x[1]===1),hero=r.c.filter(x=>x[1]===2||info(x[0]).rarity==="champion");
+    const slots=[evo[0],hero[0],evo[1]||hero[1]],rest=r.c.filter(x=>!slots.includes(x));
+    const order=slots.map(x=>x||rest.shift()).concat(rest).map(x=>+x[0]).join(";");
+    extra+=`<a class="copy" href="https://link.clashroyale.com/deck/en?deck=${order}" target="_blank" rel="noopener">덱 복사</a>`;
+  }else head=`<div class="one">${r.c.map(cardHTML).join("")}<span class="name">${esc(name)}</span></div>`;
+  return `<article class="row"><div class="rank">${i+1}</div><div class="body">${head}<div class="stats"><span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>보정 <strong>${r.score.toFixed(1)}</strong></span><span>사용률 <strong>${r.use.toFixed(1)}%</strong></span><span>${r.n.toLocaleString()}판</span>${extra}</div><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.score))}%"></i></div></div></article>`;
+}
+function renderStatus(){
+  const el=$("status");
+  if(!data){el.textContent=failed?"데이터를 아직 불러오지 못했습니다. 1분마다 다시 시도합니다.":"불러오는 중…";return}
+  const min=Math.max(0,Math.floor((Date.now()/1000-data.updated)/60));
+  const ago=min<1?"방금":min<60?min+"분 전":min<2880?Math.floor(min/60)+"시간 전":Math.floor(min/1440)+"일 전";
+  el.textContent=`${ago} 갱신 · 최근 ${data.windowDays}일 2대2 ${data.battles.toLocaleString()}경기`+(failed?" · 새로고침 실패, 이전 자료 표시 중":"")+(min>180?" · 갱신이 지연되고 있습니다":"");
+  el.className=min>180||failed?"stale":"";
+}
+function render(){
+  renderStatus();
+  $("tabs").innerHTML=TABS.map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===tab}">${v}</button>`).join("");
+  $("note").textContent=NOTES[tab]+" 보정 승률은 판수가 적은 항목의 승률을 50% 쪽으로 당긴 값입니다.";
+  if(!data){$("list").innerHTML=`<div class="empty">${failed?"첫 수집이 끝나면 순위가 표시됩니다.":"불러오는 중…"}</div>`;return}
+  const q=$("q").value.trim().toLowerCase().replace(/\s/g,""),sort=$("sort").value,min=+$("min").value;
+  const match=r=>!q||r.c.some(([id])=>{const c=info(id);return (c.ko+"|"+(c.name||"")).toLowerCase().replace(/\s/g,"").includes(q)});
+  const rows=(data.tabs[tab]||[]).filter(r=>r.n>=min&&match(r)).sort((a,b)=>b[sort]-a[sort]||b.n-a.n);
+  $("list").innerHTML=rows.length?rows.map(rowHTML).join(""):`<div class="empty">${data.battles?"조건에 맞는 항목이 없습니다. 검색어나 최소 판수를 바꿔 보세요.":"아직 모인 2대2 전투가 없습니다. 다음 갱신을 기다리거나 설명서의 ‘전투가 0건일 때’를 확인하세요."}</div>`;
+  const modes=Object.entries(data.modes).map(([k,v])=>`${k} ${v}`).join(", ");
+  $("foot").textContent=`자료: Clash Royale 공식 API 전투 기록에서 직접 집계한 표본이며 전체 경기가 아닙니다. 상위권 플레이어와 그 주변에서 수집해 승률이 실제보다 치우칠 수 있습니다. 덱·조합 목록은 ${data.deckMin}판 이상, 상위 100개입니다. 집계 모드: ${modes||"없음"}. 비공식 팬 사이트이며 Supercell의 승인이나 후원을 받지 않았습니다.`;
+}
+async function load(){
+  try{
+    const res=await fetch("data.json?t="+Date.now(),{cache:"no-store"});
+    if(!res.ok)throw new Error(res.status);
+    const next=await res.json();
+    if(!next.tabs||!next.cards)throw new Error("format");
+    failed=false;
+    if(data&&data.updated===next.updated){renderStatus();return}
+    data=next;
+  }catch(e){failed=true;if(data){renderStatus();return}}
+  render();
+}
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.k;history.replaceState(null,"","#"+tab);render()});
+["q","sort","min"].forEach(id=>$(id).addEventListener("input",render));
+render();load();setInterval(load,60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+</script>
+</body>
+</html>
