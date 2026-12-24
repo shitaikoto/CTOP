@@ -52,33 +52,34 @@ def ko_name(en):
 
 # 네임드 덱: (이름, 유형, 운영법, 카드 8장). 메타가 바뀌면 여기만 고치면 됩니다.
 NEAR_MIN = 6              # 8장 중 이 이상 겹치면 '비슷한 덱'
+# 이름은 나무위키 「클래시 로얄/덱」 기준. 카드 뒤 :1 = 진화, :2 = 히어로 (실전 기록이 없을 때 표시)
 NAMED = [
-    ("호그 2.6", "순환", "싼 카드를 빠르게 돌려 호그를 자주 보내고, 대포와 머스킷으로 막습니다.",
-     "hog-rider musketeer ice-golem cannon ice-spirit skeletons fireball the-log"),
-    ("지진 호그 2.6", "순환", "지진으로 수비 건물을 흔들며 호그를 붙입니다.",
-     "hog-rider firecracker cannon mighty-miner skeletons electro-spirit the-log earthquake"),
-    ("로그 베이트", "베이트", "상대의 작은 마법을 빼낸 뒤 고블린 통을 던집니다.",
-     "goblin-barrel princess goblin-gang knight inferno-tower rocket the-log ice-spirit"),
-    ("대형 석궁 3.0", "공성", "석궁을 다리 앞에 세우고, 막힐 때는 수비와 마법으로 버팁니다.",
+    ("순호 (2.6 호그)", "순환 · 나무위키 설명 기준", "싼 카드를 빠르게 돌려 호그를 자주 보내고, 대포와 머스킷병으로 막습니다.",
+     "hog-rider musketeer ice-golem:2 cannon:1 ice-spirit skeletons:1 fireball the-log"),
+    ("순벌", "순환 · 나무위키 설명 기준", "광부가 탱킹하거나 수비 카드를 정리하는 동안 해골 비행선을 붙입니다.",
+     "balloon:2 miner musketeer:1 bomb-tower ice-golem skeletons:1 giant-snowball barbarian-barrel"),
+    ("순환석궁 (뇌석)", "공성 · 일반 표준 구성", "석궁을 다리 앞에 세우고, 막힐 때는 뇌전탑과 마법으로 버팁니다.",
      "x-bow tesla knight archers ice-spirit skeletons fireball the-log"),
-    ("라벌", "공중 빌드업", "라바 하운드를 뒤에서 키우고 해골 비행선을 따라 보냅니다.",
+    ("순환미자", "순환 · 나무위키 예시", "싼 카드로 수비하며 미니언 자이언트를 꾸준히 보냅니다.",
+     "cannon:1 ice-wizard:2 bats:1 minion-giant knight skeletons fireball barbarian-barrel"),
+    ("로호번개", "역습 · 나무위키 예시", "오두막과 히어로 얼음 마법사로 수비하고, 남은 유닛에 로얄 호그를 붙입니다.",
+     "royal-hogs:1 ice-wizard:2 archers:1 goblin-hut knight electro-spirit lightning barbarian-barrel"),
+    ("가르기", "분산 압박 · 나무위키 예시", "훈련병·호그·감전돌이를 양쪽 길로 나눠 상대의 수비를 갈라놓습니다.",
+     "royal-recruits:1 barbarian-barrel:2 goblin-cage:1 royal-hogs zappies flying-machine fireball arrows"),
+    ("기블린", "베이트 · 나무위키 예시", "상대의 작은 마법을 빼낸 뒤 고블린 통을 던집니다.",
+     "goblin-barrel:1 knight:2 princess:1 inferno-tower goblin-gang ice-spirit rocket the-log"),
+    ("순환로자", "컨트롤 · 나무위키 예시", "낚시꾼과 사냥꾼으로 막고 로얄 자이언트를 꾸준히 보냅니다.",
+     "royal-giant:1 barbarian-barrel:2 royal-ghost:1 electro-spirit fireball skeletons hunter fisherman"),
+    ("기베무", "컨트롤 · 나무위키 설명 기준", "수비에 성공한 뒤 살아남은 유닛 앞에 무덤을 겁니다.",
+     "baby-dragon:1 tombstone:2 knight graveyard poison tornado barbarian-barrel ice-wizard"),
+    ("자쌍프", "빌드업 · 일반 표준 구성", "자이언트 뒤에 두 프린스를 붙여 한쪽을 밀어붙입니다.",
+     "giant prince dark-prince miner electro-wizard mega-minion zap fireball"),
+    ("라벌", "공중 빌드업 · 일반 표준 구성", "라바 하운드를 뒤에서 키우고 해골 비행선을 따라 보냅니다.",
      "lava-hound balloon tombstone fireball zap skeleton-dragons mega-minion guards"),
-    ("페카 브리지 스팸", "역습", "P.E.K.K.A로 막은 뒤 다리에서 빠른 유닛을 몰아칩니다.",
-     "pekka battle-ram bandit royal-ghost electro-wizard magic-archer zap poison"),
-    ("골렘 빌드업", "빌드업", "2배 엘릭서에 골렘을 뒤에 놓고 지원 유닛을 쌓습니다.",
+    ("골렘암마", "빌드업 · 일반 표준 구성", "2배 엘릭서에 골렘을 뒤에 놓고 암흑 마녀와 번개로 밀어붙입니다.",
      "golem night-witch baby-dragon lumberjack mega-minion tornado lightning barbarian-barrel"),
-    ("자이언트 더블 프린스", "빌드업", "자이언트 뒤에 두 프린스를 붙여 한쪽을 밀어붙입니다.",
-     "giant prince dark-prince mega-minion electro-wizard miner zap fireball"),
-    ("광부 해골 돌격병", "견제", "광부와 해골 돌격병으로 타워를 조금씩 깎습니다.",
-     "miner wall-breakers poison valkyrie bats spear-goblins bomb-tower the-log"),
-    ("무덤 컨트롤", "컨트롤", "수비를 성공한 뒤 살아남은 유닛 앞에 무덤을 겁니다.",
-     "graveyard poison baby-dragon tornado knight tombstone barbarian-barrel ice-wizard"),
-    ("로자 낚시꾼", "컨트롤", "낚시꾼으로 탱커를 끌어내고 로얄 자이언트를 꾸준히 보냅니다.",
-     "royal-giant fisherman royal-ghost hunter electro-spirit skeletons fireball the-log"),
-    ("로얄 호그 훈련병", "분산 압박", "양쪽 길에 유닛을 나눠 보내 상대의 수비를 갈라놓습니다.",
-     "royal-hogs royal-recruits flying-machine zappies goblin-cage fireball arrows barbarian-barrel"),
-    ("삼총사", "빌드업", "정제소로 앞서간 뒤 삼총사를 양쪽으로 나눠 놓습니다.",
-     "three-musketeers elixir-collector battle-ram bandit royal-ghost ice-golem minion-horde zap"),
+    ("페틀램", "역습 · 일반 표준 구성", "P.E.K.K.A로 막은 뒤 다리에서 빠른 유닛을 몰아칩니다.",
+     "pekka battle-ram bandit royal-ghost electro-wizard magic-archer zap poison"),
 ]
 
 
@@ -316,8 +317,8 @@ def view_rows(table, total, make):
         for order in ORDERS:
             for r in heapq.nsmallest(VIEW, pool, key=order):
                 keep[id(r)] = r
-    # 카드 검색이 잘 되도록 50판 이상 항목은 2000개까지 추가
-    for r in heapq.nlargest(2000, (r for r in rows if r["n"] >= 50), key=lambda r: r["n"]):
+    # 여러 정렬을 겹쳐 쓸 수 있도록 50판 이상 항목은 4000개까지 추가
+    for r in heapq.nlargest(4000, (r for r in rows if r["n"] >= 50), key=lambda r: r["n"]):
         keep[id(r)] = r
     return sorted(keep.values(), key=ORDERS[3])
 
@@ -327,12 +328,13 @@ def named_rows(decks, meta, total):
     ids = {slug_of(m["name"]): int(i) for i, m in meta.items() if m.get("name")}
     wanted = []
     for name, style, tip, slugs in NAMED:
-        missing = [s for s in slugs.split() if s not in ids]
+        parts = [p.partition(":") for p in slugs.split()]
+        missing = [p[0] for p in parts if p[0] not in ids]
         if missing:
             print(f"네임드 덱 '{name}' 제외: 카드를 찾지 못함 {missing}", file=sys.stderr)
             continue
-        base = [ids[s] for s in slugs.split()]
-        wanted.append({"info": (name, style, tip), "base": base, "set": set(base),
+        base = [ids[p[0]] for p in parts]
+        wanted.append({"info": (name, style, tip), "base": base, "forms": [int(p[2] or 0) for p in parts], "set": set(base),
                        "exact": [0, 0, 0], "near": [0, 0, 0], "best": None, "alt": None})
     for key, stat in decks.items():
         have = {c for c, _ in key}
@@ -348,7 +350,7 @@ def named_rows(decks, meta, total):
     out = []
     for d in wanted:
         name, style, tip = d["info"]
-        cards = [list(x) for x in d["best"][0]] if d["best"] else [[c, 0] for c in d["base"]]
+        cards = [list(x) for x in d["best"][0]] if d["best"] else [[c, f] for c, f in zip(d["base"], d["forms"])]
         r = row(d["exact"], total, name=name, style=style, tip=tip, c=cards)
         if d["alt"]:
             near = row(d["near"], total)
