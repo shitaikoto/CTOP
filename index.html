@@ -19,7 +19,9 @@ button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1
 button{cursor:pointer;white-space:nowrap}
 button[aria-selected=true]{background:var(--gold);border-color:var(--gold);color:#201600;font-weight:700}
 #tools{display:flex;gap:6px;margin:10px 0 6px}
-#q{flex:1;min-width:0}
+#qbox{flex:1;min-width:0;position:relative}#q{width:100%}
+#ac{position:absolute;left:0;top:calc(100% + 4px);width:min(300px,80vw);max-height:320px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;z-index:8;list-style:none;box-shadow:0 8px 24px #0009}
+#ac li{display:flex;gap:10px;align-items:center;padding:6px 10px;cursor:pointer;min-height:44px}#ac li[aria-selected=true],#ac li:hover{background:var(--line)}#ac img{width:28px;height:34px;object-fit:contain}
 #sorts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #sorts button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);font-weight:700}
 .row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;display:grid;grid-template-columns:30px 1fr;gap:8px}
@@ -27,9 +29,7 @@ button[aria-selected=true]{background:var(--gold);border-color:var(--gold);color
 .row:nth-child(-n+3) .rank{color:var(--gold)}
 .body{min-width:0}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;max-width:300px}
-.slot{min-width:0}.slot small{display:block;text-align:center;font-size:10px;color:var(--sub);min-height:15px}
 .card{cursor:pointer}.card:focus-visible{outline:2px solid var(--gold)}
-.card.f3{box-shadow:inset 0 0 0 2px var(--champ)}.f3 .tag{background:var(--champ)}
 .one{display:flex;gap:10px;align-items:center}
 .one .card{width:46px;flex:none}
 .name{cursor:pointer}
@@ -44,9 +44,6 @@ button[aria-selected=true]{background:var(--gold);border-color:var(--gold);color
 details{margin-top:8px;font-size:12.5px;color:var(--sub)}
 summary{cursor:pointer;padding:4px 0}
 details .cards{margin-top:6px}
-.card.f1{box-shadow:inset 0 0 0 2px var(--evo)}.card.f2{box-shadow:inset 0 0 0 2px var(--hero)}
-.tag{position:absolute;left:0;right:0;bottom:0;font-size:8px;font-weight:800;color:#111;background:var(--evo)}
-.f2 .tag{background:var(--hero)}
 .stats{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:7px;color:var(--sub);font-size:12.5px;align-items:center}
 .stats strong{color:var(--tx)}
 .bar{height:4px;background:var(--line);border-radius:4px;margin-top:7px;overflow:hidden}
@@ -65,8 +62,13 @@ dialog::backdrop{background:#000b}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 th,td{border-bottom:1px solid var(--line);padding:6px 5px;text-align:right}
 th{color:var(--sub);font-weight:600}th:first-child,td:first-child{text-align:center;width:36px}
-tr.l11{background:#ffc8451f}tr.na td{color:#5b678c}
-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}dt{color:var(--sub)}
+.attr{display:flex;flex-wrap:wrap;gap:1px;background:#3a4064;border:2px solid #00006e}
+.attr div{flex:1 0 23%;display:flex;flex-direction:column;background:#1b1d22;text-align:center}.attr b{background:#00006e;font-weight:400;font-size:12px;padding:6px 2px}.attr i{font-style:normal;font-size:20px;display:block}
+.attr span{padding:7px 2px;font-size:13px;margin:auto}
+.namu{border:2px solid #00006e;background:#1b1d22;table-layout:auto}
+.namu th{background:#00006e;color:#fff;font-weight:400;text-align:center;border:1px solid #3a4064;vertical-align:top}.namu th i{display:block;font-style:normal;font-size:20px}
+.namu td,.namu td:first-child{text-align:center;border:1px solid #3a4064;font-size:13.5px}
+.namu tr.l11 td{background:#34353a;font-weight:800}
 .dbody a{color:var(--blue)}
 </style>
 </head>
@@ -75,7 +77,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}dt{co
 <nav><div id="tabs" role="tablist"></div></nav>
 <main>
 <div id="tools">
-<input id="q" type="search" placeholder="카드 이름 검색" aria-label="카드 이름 검색">
+<div id="qbox"><input id="q" type="search" autocomplete="off" role="combobox" aria-controls="ac" aria-expanded="false" placeholder="카드 이름 검색" aria-label="카드 이름 검색"><ul id="ac" role="listbox" hidden></ul></div>
 <select id="min" aria-label="최소 판수"><option value="1">1판 이상</option><option value="50">50판 이상</option><option value="100">100판 이상</option><option value="300">300판 이상</option><option value="500">500판 이상</option><option value="1000">1000판 이상</option></select>
 </div>
 <div id="sorts" role="group" aria-label="정렬"></div>
@@ -99,7 +101,7 @@ function cardHTML([id,form]){
   const c=info(id),src=(form===1&&c.evoIcon)||(form===2&&c.heroIcon)||c.icon,label=FORM[form]||"";
   const img=/^https?:\/\//.test(src||"")?`<img src="${esc(src)}" alt="" loading="lazy" onload="this.parentNode.classList.add('ok')" onerror="this.remove()">`:"";
   const full=esc(c.ko+(label?" ("+label+")":""));
-  return `<div class="card f${+form}" role="button" tabindex="0" data-id="${+id}" data-form="${+form}" aria-label="${full} 정보 보기" title="${full}"><span class="nm">${esc(c.ko)}</span>${img}${label?`<span class="tag">${label}</span>`:""}</div>`;
+  return `<div class="card f${+form}" role="button" tabindex="0" data-id="${+id}" data-form="${+form}" aria-label="${full} 정보 보기" title="${full}"><span class="nm">${esc(c.ko)}</span>${img}</div>`;
 }
 /* 게임의 덱 칸 순서: [0]진화 [1]히어로·챔피언 [2]와일드 [3..7]일반 */
 function arrange(list){
@@ -111,8 +113,7 @@ function arrange(list){
   return [evo,hero,wild].map(x=>x||rest.shift()).concat(rest);
 }
 function deckHTML(list){
-  const names=["진화 칸","히어로 칸","와일드 칸"];
-  return `<div class="cards">${arrange(list).map((x,i)=>`<div class="slot">${i<4?`<small>${names[i]||""}</small>`:""}${cardHTML(x)}</div>`).join("")}</div>`;
+  return `<div class="cards">${arrange(list).map(cardHTML).join("")}</div>`;
 }
 function copyHTML(list){
   const order=arrange(list).map(x=>+x[0]).join(";");
@@ -137,14 +138,22 @@ function rowHTML(r,i){
   return `<article class="row"><div class="rank">${i+1}</div><div class="body">${head}<div class="stats"><span>승률 <strong>${r.win.toFixed(1)}%</strong></span><span>픽률 <strong>${r.use.toFixed(2)}%</strong></span><span>${r.n.toLocaleString()}판</span>${extra}</div><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.win))}%"></i></div></div></article>`;
 }
 const SORTS=[["win","승률"],["use","픽률"],["n","판 수"]];
-let sortKey="n",sortDir=-1;
-/* collect.py 의 ORDERS 와 같은 기준: 1차 선택 항목, 동률이면 승률순은 판 수 많은 것, 판 수순은 승률 높은 것 */
-function order(a,b){
-  const k=sortKey==="win"?"win":"n",t=k==="win"?"n":"win";
-  return (a[k]-b[k])*sortDir||b[t]-a[t];
+/* 고른 순서대로 [항목, 방향]. 방향 -1 = 높은순, 1 = 낮은순 */
+let sorts=[["n",-1]],picked=null;
+/* 하나면 그 값 그대로, 둘이면 각 항목의 순위를 더해 둘 다 좋은 것이 위로 온다 */
+function sortRows(rows){
+  const keys=sorts.length?sorts:[["n",-1]];
+  const tie=(a,b)=>b.n-a.n||b.win-a.win;
+  if(keys.length===1){const [k,d]=keys[0];return rows.sort((a,b)=>(a[k==="use"?"n":k]-b[k==="use"?"n":k])*d||tie(a,b))}
+  const score=new Map(rows.map(r=>[r,0]));
+  for(const [k,d] of keys){
+    const f=k==="use"?"n":k;let rank=0;
+    rows.slice().sort((a,b)=>(a[f]-b[f])*d).forEach((r,i,all)=>{if(i&&r[f]!==all[i-1][f])rank=i;score.set(r,score.get(r)+rank)});
+  }
+  return rows.sort((a,b)=>score.get(a)-score.get(b)||tie(a,b));
 }
 function renderSorts(){
-  $("sorts").innerHTML=SORTS.map(([k,v])=>{const on=k===sortKey;return `<button data-s="${k}" aria-pressed="${on}">${v} ${on?(sortDir>0?"▲ 낮은순":"▼ 높은순"):"↕"}</button>`}).join("");
+  $("sorts").innerHTML=SORTS.map(([k,v])=>{const s=sorts.find(x=>x[0]===k);return `<button data-s="${k}" aria-pressed="${!!s}">${v} ${s?(s[1]>0?"▲ 낮은순":"▼ 높은순"):"–"}</button>`}).join("");
 }
 function renderStatus(){
   const el=$("status");
@@ -163,8 +172,9 @@ function render(){
   const q=$("q").value.trim().toLowerCase().replace(/\s/g,""),min=+$("min").value;
   const named=tab==="named";
   $("q").placeholder=named?"덱·카드 이름 검색":"카드 이름 검색";
-  const match=r=>!q||(r.name||"").toLowerCase().replace(/\s/g,"").includes(q)||r.c.some(([id])=>{const c=info(id);return (c.ko+"|"+(c.name||"")).toLowerCase().replace(/\s/g,"").includes(q)});
-  const rows=(data.tabs[tab]||[]).filter(r=>(named&&min<=1||r.n>=min)&&match(r)).sort((a,b)=>(named?!!b.n-!!a.n:0)||order(a,b));
+  const match=r=>picked!==null?r.c.some(x=>x[0]===picked):!q||(r.name||"").toLowerCase().replace(/\s/g,"").includes(q)||r.c.some(([id])=>{const c=info(id);return (c.ko+"|"+(c.name||"")).toLowerCase().replace(/\s/g,"").includes(q)});
+  const found=(data.tabs[tab]||[]).filter(r=>(named&&min<=1||r.n>=min)&&match(r));
+  const rows=sortRows(found.filter(r=>r.n)).concat(found.filter(r=>!r.n));
   if(tab==="decks"||tab==="pairs")rows.length=Math.min(rows.length,100);
   if(named&&!data.tabs.named){$("list").innerHTML=`<div class="empty">네임드 덱 자료는 다음 갱신부터 표시됩니다.</div>`;return}
   $("list").innerHTML=rows.length?rows.map(named?namedHTML:rowHTML).join(""):`<div class="empty">${data.battles?"조건에 맞는 항목이 없습니다. 검색어나 최소 판수를 바꿔 보세요.":"아직 모인 2대2 전투가 없습니다. 다음 갱신을 기다리거나 설명서의 ‘전투가 0건일 때’를 확인하세요."}</div>`;
@@ -173,7 +183,7 @@ function render(){
 }
 async function load(){
   try{
-    const res=await fetch("data.json?t="+Date.now(),{cache:"no-store"});
+    const res=await fetch("data.json",{cache:"no-cache"});
     if(!res.ok)throw new Error(res.status);
     const next=await res.json();
     if(!next.tabs||!next.cards)throw new Error("format");
@@ -185,30 +195,101 @@ async function load(){
 }
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.k;history.replaceState(null,"","#"+tab);render()});
 $("list").addEventListener("toggle",e=>{const d=e.target;if(d.dataset.name)d.open?opened.add(d.dataset.name):opened.delete(d.dataset.name)},true);
-["q","min"].forEach(id=>$(id).addEventListener("input",render));
+$("min").addEventListener("input",render);
 $("sorts").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.s===sortKey)sortDir=-sortDir;else{sortKey=b.dataset.s;sortDir=1}
+  const k=b.dataset.s,s=sorts.find(x=>x[0]===k);
+  if(!s){if(k!=="win")sorts=sorts.filter(x=>x[0]==="win");sorts.push([k,-1])} /* 픽률과 판 수는 같은 순서라 하나만 */
+  else if(s[1]<0)s[1]=1;else sorts=sorts.filter(x=>x!==s);
   render();
-  $("sorts").querySelector(`[data-s="${sortKey}"]`).focus({preventScroll:true});
+  $("sorts").querySelector(`[data-s="${k}"]`).focus({preventScroll:true});
 });
+
+/* ── 검색 자동완성 ── */
+const ALIAS={로훈:"royal-recruits",로호:"royal-hogs",로자:"royal-giant",페카:"pekka",미페:"mini-pekka",일마:"electro-wizard",얼법:"ice-wizard",베드:"baby-dragon",메나:"mega-knight",자해:"giant-skeleton",일자:"electro-giant",아스:"ice-spirit",일스:"electro-spirit",바바통:"barbarian-barrel",고통:"goblin-barrel",벌룬:"balloon",마처:"magic-archer"};
+const CHO="ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const norm=s=>s.toLowerCase().replace(/[\s.]/g,"");
+const cho=s=>s.replace(/[가-힣]/g,c=>CHO[Math.floor((c.charCodeAt(0)-44032)/588)]);
+let options=[],active=-1;
+function suggest(text){
+  const q=norm(text);if(!q||!data)return [];
+  const onlyCho=/^[ㄱ-ㅎ]+$/.test(q),played=new Map((data.tabs.cards||[]).map(r=>[r.c[0][0],r.n]));
+  return Object.entries(data.cards).map(([id,c])=>{
+    const names=[norm(c.ko),norm(c.name||"")];if(onlyCho)names.push(cho(norm(c.ko)));
+    const alias=Object.keys(ALIAS).some(a=>a.startsWith(q)&&ALIAS[a]===(c.name||"").toLowerCase().replace(/\./g,"").replace(/ /g,"-"));
+    const rank=alias||names.some(n=>n.startsWith(q))?0:names.some(n=>n.includes(q))?1:2;
+    return {id:+id,c,rank};
+  }).filter(x=>x.rank<2).sort((a,b)=>a.rank-b.rank||(played.get(b.id)||0)-(played.get(a.id)||0)).slice(0,8);
+}
+function drawAC(){
+  const box=$("ac");box.hidden=!options.length;$("q").setAttribute("aria-expanded",!!options.length);
+  box.innerHTML=options.map((o,i)=>`<li role="option" data-i="${i}" aria-selected="${i===active}">${/^https?:/.test(o.c.icon||"")?`<img src="${esc(o.c.icon)}" alt="" onerror="this.remove()">`:""}${esc(o.c.ko)}</li>`).join("");
+}
+function choose(i){
+  const o=options[i];if(!o)return;
+  picked=o.id;$("q").value=o.c.ko;options=[];drawAC();$("q").blur();render();
+}
+function typed(){picked=null;options=suggest($("q").value);active=-1;drawAC();render()}
+$("q").addEventListener("input",typed);
+$("q").addEventListener("focus",()=>{if(picked===null){options=suggest($("q").value);active=-1;drawAC()}});
+$("q").addEventListener("blur",()=>{options=[];drawAC()});
+$("q").addEventListener("keydown",e=>{
+  if(e.isComposing)return;
+  if((e.key==="ArrowDown"||e.key==="ArrowUp")&&options.length){e.preventDefault();active=(active+(e.key==="ArrowDown"?1:active<0?0:-1)+options.length)%options.length;drawAC()}
+  else if(e.key==="Enter"){e.preventDefault();options.length?choose(Math.max(0,active)):$("q").blur()}
+  else if(e.key==="Escape"){options=[];drawAC()}
+});
+$("ac").addEventListener("pointerdown",e=>{if(e.pointerType==="mouse")e.preventDefault()});
+$("ac").addEventListener("mousedown",e=>e.preventDefault());
+$("ac").addEventListener("click",e=>{const li=e.target.closest("li");if(li)choose(+li.dataset.i)});
 
 /* ── 카드 상세 ── */
 const RARITY={common:["일반",1],rare:["희귀",3],epic:["영웅",6],legendary:["전설",9],champion:["챔피언",11]};
-const HEAD={cost:"엘릭서","elixir cost":"엘릭서","hit speed":"공격 주기",speed:"이동 속도","deploy time":"배치 시간",range:"사거리",target:"공격 대상",count:"수량",transport:"이동 방식",type:"유형",rarity:"등급","projectile speed":"투사체 속도",radius:"범위 반경",duration:"지속 시간","spawn speed":"소환 주기",lifetime:"유지 시간"};
-const WORD={shield:"방패",crown:"타워",tower:"",spawn:"소환",death:"사망",charge:"돌진",dash:"돌진",dashing:"",jump:"점프",area:"범위"};
-function statName(h){
-  const words=h.toLowerCase().replace(/damage per second|\bdps\b/g," persec ").split(/\s+/).filter(Boolean);
-  let base="",pre=[];
-  for(const w of words){
-    if(w==="persec")base="초당 피해";
-    else if(/^hitpoints?$/.test(w))base="체력";
-    else if(w==="damage"){if(base!=="초당 피해")base="피해"}
-    else if(/^heal(ing)?$/.test(w))base="치유";
-    else if(w in WORD){if(WORD[w]&&!pre.includes(WORD[w]))pre.push(WORD[w])}
-    else return h;
-  }
-  return base?pre.concat(base).join(" "):h;
+const UNIT={goblin:"고블린","spear goblin":"창 고블린",recruit:"훈련병",skeleton:"해골",bat:"박쥐",barbarian:"바바리안",pup:"라바 펍","lava pup":"라바 펍",archer:"아처",minion:"미니언",guard:"가드",rascal:"악동",hog:"호그","single target":"대상 1기","2-4 targets":"대상 2~4기","5 or more targets":"대상 5기 이상"};
+const MOD={spawn:"소환",death:"사망",charge:"돌진",dash:"돌진",dashing:"돌진",jump:"점프",area:"광역",ranged:"원거리",melee:"근접"};
+const ICON={"체력":"❤️","보호막":"🛡️","피해량":"💥","초당 피해량":"⏱️"};
+/* 위키 열 제목 -> {묶음(유닛·대상), 항목 이름} */
+function column(h){
+  let s=h.toLowerCase().trim();
+  if(/damage.*(area|tower) damage$/.test(s))s=s.replace(/ (area|tower) damage$/,"");
+  s=s.replace(/\bdps\b|\bboost$/g,"").replace(/\s+/g," ").trim();
+  const found=[["damage per second","초당 피해량"],["heal(ing)? per second","초당 치유량"],["shield( hitpoints?)?","보호막"],["hitpoints?","체력"],["crown tower damage","타워 피해량"],["damage","피해량"],["heal(ing)?","치유량"]]
+    .find(([re])=>new RegExp("\\b"+re+"\\b").test(s));
+  if(!found)return {g:"",t:h};
+  s=s.replace(new RegExp("\\b"+found[0]+"\\b","g")," ").trim();
+  const mods=[],rest=[];
+  s.split(/\s+/).filter(Boolean).forEach(w=>{if(MOD[w]){if(!mods.includes(MOD[w]))mods.push(MOD[w])}else rest.push(w)});
+  const g=rest.join(" ");
+  return {g:UNIT[g]||UNIT[g.replace(/s$/,"")]||g,t:mods.concat(found[1]).join(" ")};
+}
+function levelTables(t,min){
+  const cols=t.h.map((h,i)=>({...column(h),i:i+1})),groups=[...new Set(cols.map(c=>c.g))];
+  const rows=new Map(t.r.map(x=>[x[0],x]));
+  return groups.map(g=>{
+    const cs=cols.filter(c=>c.g===g);let body="";
+    for(let lv=1;lv<=16;lv++){
+      const v=rows.get(lv);
+      if(!v&&lv<min)continue;
+      body+=`<tr class="${lv===11?"l11":""}"><td>${lv}${lv===16?"(최대)":""}</td>${cs.map(c=>`<td>${v?esc(v[c.i]).replace(/,/g,""):"-"}</td>`).join("")}</tr>`;
+    }
+    return `${g?`<h3>${esc(g)}</h3>`:""}<div class="scroll"><table class="namu"><thead><tr><th>레벨<i>📶</i></th>${cs.map(c=>`<th>${esc(c.t)}<i>${ICON[c.t]||(c.t.includes("피해")?"💥":"📌")}</i></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }).join("");
+}
+const ATTR=[["공격 속도","🗡️",/hit speed|attack speed/],["공격 대상","🎯",/^targets?\b/],["속도","👟",/^speed/],["사정거리","🏹",/^range/],["범위","⭕",/radius|width/],["지속 시간","⏳",/duration/],["수명","⌛",/lifetime/],["배치 시간","🕒",/deploy/],["유닛 수","👥",/count/],["엘릭서 비용","💧",/cost/],["희귀도","🃏",/rarity/],["유형","♜",/^type/]];
+function koValue(v){
+  const m=v.match(/^Melee: (Short|Medium|Long)/i);
+  if(m)return "근접: "+{short:"근거리",medium:"중거리",long:"원거리"}[m[1].toLowerCase()];
+  return v.replace(/^(very fast|fast|medium|very slow|slow)\b.*$/i,(x,w)=>({"very fast":"매우 빠름",fast:"빠름",medium:"보통",slow:"느림","very slow":"매우 느림"})[w.toLowerCase()])
+    .replace(/air ?(&|and) ?ground|ground ?(&|and) ?air/i,"지상 및 공중").replace(/\bground\b/i,"지상").replace(/\bair\b/i,"공중").replace(/\bbuildings?\b/i,"건물")
+    .replace(/(\d) ?sec(onds?)?\b/gi,"$1초");
+}
+function attrHTML(id,c,list){
+  /* 엘릭서·희귀도·유형은 공식 API 값을 사용 */
+  const fixed={"엘릭서 비용":c.elixir,"희귀도":RARITY[c.rarity]&&RARITY[c.rarity][0],"유형":{26:"유닛",27:"건물",28:"마법"}[Math.floor(id/1e6)]};
+  return `<div class="attr">${ATTR.map(([name,icon,re])=>{
+    const found=list.find(([k])=>re.test(k.toLowerCase())),v=fixed[name]??(found&&koValue(found[1]));
+    return v===undefined||v===""?"":`<div><b>${name}<i>${icon}</i></b><span>${esc(v)}</span></div>`;
+  }).join("")}</div>`;
 }
 let current=null;
 function detailHTML(){
@@ -221,19 +302,9 @@ function detailHTML(){
   let out=`<div class="dhead">${/^https?:\/\//.test(icon||"")?`<img src="${esc(icon)}" alt="" onerror="this.remove()">`:""}<div><h2>${esc(c.ko)}</h2><p>${esc(c.name||"")}${rar?" · "+rar[0]:""}${Number.isFinite(c.elixir)?" · 엘릭서 "+c.elixir:""}</p></div><button data-close aria-label="닫기">닫기</button></div><div class="dbody">`;
   if(r)out+=`<div class="stats"><span>2v2 승률 <strong>${r.win.toFixed(1)}%</strong></span><span>픽률 <strong>${r.use.toFixed(2)}%</strong></span><span><strong>${r.n.toLocaleString()}</strong>판</span></div>`;
   if(keys.length>1)out+=`<div class="forms" style="margin-top:10px">${keys.map(k=>`<button data-f="${k}" aria-selected="${k===f}">${{base:"기본",evo:"진화",hero:"히어로"}[k]}</button>`).join("")}</div>`;
-  if(s&&s.t.length){
-    s.t.forEach((t,i)=>{
-      const rows=new Map(t.r.map(x=>[x[0],x.slice(1)]));
-      let body="";
-      for(let lv=1;lv<=16;lv++){
-        const v=rows.get(lv);
-        body+=v?`<tr class="${lv===11?"l11":""}"><td>${lv}</td>${v.map(x=>`<td>${esc(x)}</td>`).join("")}</tr>`
-          :`<tr class="na"><td>${lv}</td><td colspan="${t.h.length}">${rar&&lv<rar[1]?rar[0]+" 카드에 없는 레벨":"자료 없음"}</td></tr>`;
-      }
-      out+=`<h3>레벨별 능력치${s.t.length>1?" "+(i+1):""}</h3><div class="scroll"><table><thead><tr><th>Lv</th>${t.h.map(x=>`<th>${esc(statName(x))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
-    });
-  }else out+=`<div class="empty" style="margin-top:12px">${s?"이 카드는 레벨별 수치 표가 없습니다.":"레벨별 자료를 아직 수집하지 못했습니다. 몇 차례 갱신 후 표시됩니다."}</div>`;
-  if(s&&s.a.length)out+=`<h3>기본 속성</h3><dl>${s.a.map(([k,v])=>`<dt>${esc(HEAD[k.toLowerCase()]||k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  out+=`<div style="margin-top:12px">${attrHTML(id,c,s?s.a:[])}</div><h3>레벨별 스탯</h3>`;
+  if(s&&s.t.length)out+=s.t.map(t=>levelTables(t,rar?rar[1]:1)).join("")+(rar&&rar[1]>1?`<p class="note">${rar[0]} 카드는 ${rar[1]}레벨부터 있습니다.</p>`:"");
+  else out+=`<div class="empty">${s?"이 카드는 레벨별 수치 표가 없습니다.":"레벨별 자료를 아직 수집하지 못했습니다. 몇 차례 갱신 후 표시됩니다."}</div>`;
   const page=s?s.page:(c.name||"")+({evo:"/Evolution",hero:"/Hero"}[f]||"");
   out+=`<p class="note">${s?`수치 출처: Clash Royale Wiki (CC BY-SA), ${new Date(s.at*1000).toLocaleDateString("ko-KR")} 수집. 게임 화면과 1 정도 차이 날 수 있습니다. `:""}<a href="https://clashroyale.fandom.com/wiki/${encodeURI(page.replace(/ /g,"_"))}" target="_blank" rel="noopener">위키 원문 보기</a></p></div>`;
   return out;
